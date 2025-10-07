@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>🎬 Centro de Control de Streaming</title>
+<style>
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;margin:0;padding:16px;background:#0f1720;color:#e6eef6}
+  header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+  h1{margin:0;font-size:1.2rem}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:12px}
+  .card{background:rgba(255,255,255,0.04);padding:10px;border-radius:8px}
+  a.btn,button.btn{display:inline-block;padding:8px 10px;background:rgba(255,255,255,0.08);border:none;border-radius:6px;text-decoration:none;color:inherit;cursor:pointer}
+  input,select{width:100%;padding:8px;border-radius:6px;border:1px solid rgba(255,255,255,0.1);background:transparent;color:inherit}
+  .small{font-size:0.85rem;color:#bcd}
+  .list-item{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px dashed rgba(255,255,255,0.1);flex-wrap:wrap}
+  .stars{cursor:pointer}
+  footer{margin-top:18px;font-size:0.85rem;color:#9fb}
+  .pill{padding:4px 8px;border-radius:999px;background:rgba(255,255,255,0.08)}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>🎬 Centro de Control de Streaming</h1>
+    <div class="small">Tu panel personal de streaming — GitHub Pages</div>
+  </div>
+  <div>
+    <a class="btn" id="exportBtn">Exportar JSON</a>
+    <label class="btn"><input type="file" id="importFile" style="display:none">Importar</label>
+    <button class="btn" id="clearAll">Borrar todo</button>
+  </div>
+</header>
+
+<section>
+  <h2 class="small">Accesos rápidos</h2>
+  <div class="grid" id="quickGrid"></div>
+
+  <h2 class="small" style="margin-top:14px">Añadir a lista</h2>
+  <div class="card">
+    <input id="title" placeholder="Título o nombre" style="margin-bottom:8px">
+    <input id="url" placeholder="URL (opcional)" style="margin-bottom:8px">
+    <select id="site">
+      <option value="Netflix">Netflix</option>
+      <option value="YouTube">YouTube</option>
+      <option value="Prime Video">Prime Video</option>
+      <option value="Disney+">Disney+</option>
+      <option value="HBO Max">HBO Max</option>
+      <option value="Twitch">Twitch</option>
+      <option value="Otro">Otro</option>
+    </select>
+    <input id="tags" placeholder="Etiquetas separadas por coma" style="margin-top:8px">
+    <button id="addWatch" class="btn" style="margin-top:8px;width:100%">Añadir a Watchlist</button>
+  </div>
+
+  <h2 class="small" style="margin-top:14px">Watchlist</h2>
+  <div class="card" id="watchlist"></div>
+
+  <h2 class="small" style="margin-top:14px">Historial</h2>
+  <div class="card" id="history"></div>
+
+  <h2 class="small" style="margin-top:14px">Recomendaciones</h2>
+  <div class="card" id="recs"></div>
+</section>
+
+<footer>
+  <div class="small">Atajos: <span class="pill">N</span> nuevo • <span class="pill">E</span> exportar • <span class="pill">I</span> importar</div>
+</footer>
+
+<script>
+const qs = s=>document.querySelector(s);
+const load=(k,d)=>JSON.parse(localStorage.getItem(k)||'null')||d;
+const save=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+
+const KEY_W='stream_watch',KEY_H='stream_hist',KEY_R='stream_rate';
+let watch=load(KEY_W,[]),hist=load(KEY_H,[]),rate=load(KEY_R,{});
+
+function id(it){return btoa(it.site+'|'+it.title).replace(/=+$/,'');}
+
+function renderStars(cur,idv){
+  let out='<span>';
+  for(let i=1;i<=5;i++)out+=`<span class="stars" data-id="${idv}" data-star="${i}">${i<=cur?'★':'☆'}</span>`;
+  return out+'</span>';
+}
+
+function renderAll(){
+  const grid=qs('#quickGrid');
+  grid.innerHTML=['Netflix','YouTube','Prime Video','Disney+','HBO Max','Twitch']
+  .map(n=>`<a class="card" href="https://${n.replace(/\\s+/g,'').toLowerCase()}.com" target="_blank">${n}</a>`).join('');
+
+  const wl=qs('#watchlist');
+  wl.innerHTML=watch.map((w,i)=>`
+    <div class="list-item">
+      <div><b>${w.title}</b><div class="small">${w.site}${w.tags?.length?' • '+w.tags.join(', '):''}</div></div>
+      <div>
+        <a class="btn" href="${w.url||'#'}" target="_blank">Abrir</a>
+        <button class="btn" onclick="markSeen(${i})">Visto</button>
+        <button class="btn" onclick="delWatch(${i})">✕</button>
+        ${renderStars(rate[id(w)]||0,id(w))}
+      </div>
+    </div>`).join('')||'<div class="small">Vacío.</div>';
+
+  qs('#history').innerHTML=hist.slice().reverse().map(h=>`
+    <div class="list-item"><div><b>${h.title}</b><div class="small">${h.site} • ${new Date(h.when).toLocaleString()}</div></div></div>`).join('')||'<div class="small">Sin historial.</div>';
+  renderRecs();
+}
+
+function markSeen(i){
+  const it=watch[i];
+  hist.push({...it,when:Date.now()});
+  watch.splice(i,1);
+  save(KEY_H,hist);save(KEY_W,watch);renderAll();
+}
+function delWatch(i){watch.splice(i,1);save(KEY_W,watch);renderAll();}
+
+qs('#addWatch').onclick=()=>{
+  const t=qs('#title').value.trim();if(!t)return alert('Falta título');
+  watch.push({title:t,url:qs('#url').value.trim(),site:qs('#site').value,tags:qs('#tags').value.split(',').map(s=>s.trim()).filter(Boolean)});
+  save(KEY_W,watch);qs('#title').value='';qs('#url').value='';qs('#tags').value='';renderAll();
+};
+
+document.body.addEventListener('click',e=>{
+  const s=e.target.closest('.stars');if(!s)return;
+  rate[s.dataset.id]=+s.dataset.star;save(KEY_R,rate);renderAll();
+});
+
+function renderRecs(){
+  const tags={};hist.forEach(h=>h.tags?.forEach(t=>tags[t]=(tags[t]||0)+1));
+  const recs=watch.map(w=>{let sc=0;(w.tags||[]).forEach(t=>sc+=(tags[t]||0));return{...w,score:sc};})
+  .sort((a,b)=>b.score-a.score).filter(x=>x.score>0);
+  qs('#recs').innerHTML=recs.map(r=>`<div class="list-item"><div><b>${r.title}</b><div class="small">${r.site} • score ${r.score}</div></div></div>`).join('')||'<div class="small">Nada aún.</div>';
+}
+
+qs('#exportBtn').onclick=()=>{
+  const blob=new Blob([JSON.stringify({watch,hist,rate},null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='streaming-backup.json';a.click();
+};
+qs('#importFile').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();r.onload=ev=>{
+    const j=JSON.parse(ev.target.result);watch=j.watch||[];hist=j.hist||[];rate=j.rate||{};
+    save(KEY_W,watch);save(KEY_H,hist);save(KEY_R,rate);renderAll();
+  };r.readAsText(f);
+};
+qs('#clearAll').onclick=()=>{if(confirm('¿Borrar todo?')){watch=[];hist=[];rate={};localStorage.clear();renderAll();}}
+document.addEventListener('keydown',e=>{if(e.key==='N')qs('#title').focus();if(e.key==='E')qs('#exportBtn').click();if(e.key==='I')qs('#importFile').click();});
+renderAll();
+</script>
+</body>
+</html>
